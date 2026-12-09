@@ -1,0 +1,114 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: supplier-api
+  namespace: supplier
+  labels:
+    app: supplier-api
+spec:
+  replicas: 2
+  revisionHistoryLimit: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: supplier-api
+  template:
+    metadata:
+      labels:
+        app: supplier-api
+    spec:
+      # 镜像已分发到两台 worker；用软性拓扑约束让副本尽量分散
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: supplier-api
+      securityContext:
+        runAsUser: 10001
+        runAsGroup: 10001
+        runAsNonRoot: true
+        fsGroup: 10001
+      containers:
+        - name: api
+          image: supplier-api:stage2
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8081
+          envFrom:
+            - secretRef:
+                name: supplier-db
+          env:
+            - name: SPRING_PROFILES_ACTIVE
+              value: kubernetes
+            - name: APP_UPLOAD_DIR
+              value: /data/uploads
+            - name: JAVA_TOOL_OPTIONS
+              value: "-Xms192m -Xmx256m"
+          resources:
+            requests:
+              cpu: 200m
+              memory: 224Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
+          startupProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: http
+            failureThreshold: 30
+            periodSeconds: 2
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 2
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: uploads
+              mountPath: /data/uploads
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+        # RWX PVC：两台 worker 挂同一份 NFS，避免 hostPath 跨节点不可见
+        - name: uploads
+          persistentVolumeClaim:
+            claimName: supplier-uploads
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: supplier-api
+  namespace: supplier
+  labels:
+    app: supplier-api
+spec:
+  type: ClusterIP
+  selector:
+    app: supplier-api
+  ports:
+    - name: http
+      port: 8081
+      targetPort: http

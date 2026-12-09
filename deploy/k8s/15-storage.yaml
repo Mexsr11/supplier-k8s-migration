@@ -1,0 +1,31 @@
+# 附件共享存储：NFS 静态 PV + RWX PVC
+# 为什么必须 RWX：Web 与 API 部署在不同节点，hostPath 只有本节点可见，
+# 会导致「一台 Pod 能下载、另一台 404」。RWX 让两台节点挂同一份目录。
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: supplier-uploads-pv
+spec:
+  capacity:
+    storage: 5Gi
+  accessModes:
+    - ReadWriteMany
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  nfs:
+    server: 192.168.66.11
+    path: /srv/nfs/supplier-uploads
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: supplier-uploads
+  namespace: supplier
+spec:
+  accessModes:
+    - ReadWriteMany
+  storageClassName: ""
+  volumeName: supplier-uploads-pv
+  resources:
+    requests:
+      storage: 5Gi

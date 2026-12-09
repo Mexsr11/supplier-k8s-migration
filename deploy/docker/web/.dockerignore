@@ -1,0 +1,12 @@
+node_modules/
+dist/
+dist2/
+dist3/
+dist4/
+dist5/
+.git/
+.idea/
+.vscode/
+*.log
+.env.local
+.env.*.local
