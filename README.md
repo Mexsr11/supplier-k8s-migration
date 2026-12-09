@@ -227,7 +227,7 @@ curl -o /dev/null -w '%{http_code}\n' http://<node-ip>:30080/
 
 | 项 | 状态 | 说明 |
 |---|---|---|
-| 私有镜像仓库 | **两套并存** | registry:2（192.168.66.11:5000，TLS+htpasswd，流水线推送目标）；Harbor 2.15.5（192.168.66.13，node02）。**Harbor 在 node02 多次 OOM 重启后 token 认证失效**，故流水线用 registry:2 |
+| 私有镜像仓库 | **两套并存且均可用** | registry:2（192.168.66.11:5000，TLS+htpasswd，Jenkins 推送目标）；Harbor 2.15.5（192.168.66.13:443，node02）。Harbor 曾因 `harbor.yml` 数据库密码与 PG 初始化密码不一致导致 core 重启循环、token 全部 401，最终**重建数据库**修复（旧库备份在 `/data/harbor/database.bak-20261209_181402`，镜像层保留） |
 | Harbor | **未部署** | 安装包托管在 GitHub，本网络到 GitHub 仅 2–3 KB/s，600MB 拉不下来。功能等价物由 registry:2 承担，但**没有 UI、漏洞扫描、项目隔离与复制策略** |
 | Prometheus + Grafana | **已运行** | 6 个 target 全部 up：3 个 kubelet cAdvisor + 2 个 node-exporter + 自身 |
 | Jenkins | **已运行并跑通流水线** | Freestyle 任务 `supplier-api-cd`：构建 → 推 registry:2 → `kubectl set image` → 等滚动；已连续构建 #3/#4 成功。容器挂载宿主 docker.sock 与 kubectl，未用 agent Pod（省内存） |
