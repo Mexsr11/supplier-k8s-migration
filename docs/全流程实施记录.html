@@ -1,0 +1,686 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>供应商系统 K8s 云原生迁移 · 全流程实施记录</title>
+<style>
+  :root {
+    --bg: #f2f6f7; --surface: #fff; --soft: #f7fafb; --text: #17252d; --muted: #5c6d78;
+    --line: #dbe6ea; --primary: #0b5d70; --primary-dark: #073e4b; --primary-soft: #e9f4f6;
+    --green: #116646; --green-bg: #e9f7f0; --red: #a3323b; --red-bg: #fdeced;
+    --amber: #8a5b00; --amber-bg: #fdf1dd; --code: #16242c; --code-text: #d9e8ee;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 26px 18px 60px; color: var(--text); background: var(--bg);
+         font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+         font-size: 14.5px; line-height: 1.72; -webkit-font-smoothing: antialiased; }
+  a { color: var(--primary); }
+  .hero { margin: 0 auto 22px; max-width: 1180px; padding: 26px 30px; border-radius: 14px;
+          color: #eaf6f8; background: linear-gradient(135deg, #0b5d70, #07414f 62%, #06323d); }
+  .hero .eyebrow { font-size: 11.5px; letter-spacing: .16em; text-transform: uppercase; opacity: .78; }
+  .hero h1 { margin: 8px 0 10px; font-size: 27px; line-height: 1.35; }
+  .hero p { margin: 0; max-width: 900px; color: #c8e2e8; font-size: 13.6px; }
+  .hero .meta { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+  .hero .meta span { padding: 4px 10px; border: 1px solid #2c6f80; border-radius: 999px;
+                     font-size: 11.5px; color: #b9dbe3; }
+  .layout { display: grid; grid-template-columns: 216px minmax(0, 1fr); gap: 22px;
+            max-width: 1180px; margin: 0 auto; align-items: start; }
+  .sidebar { position: sticky; top: 18px; padding: 14px; border: 1px solid var(--line);
+             border-radius: 12px; background: var(--surface); }
+  .sidebar-title { margin-bottom: 8px; font-size: 11.5px; letter-spacing: .1em;
+                   text-transform: uppercase; color: var(--muted); }
+  .sidebar a { display: block; padding: 5px 8px; border-radius: 6px; color: #33525e;
+               font-size: 12.8px; text-decoration: none; }
+  .sidebar a:hover { background: var(--primary-soft); color: var(--primary-dark); }
+  .card { margin-bottom: 20px; padding: 22px 24px; border: 1px solid var(--line);
+          border-radius: 12px; background: var(--surface); }
+  h2 { margin: 0 0 14px; font-size: 19px; color: var(--primary-dark); }
+  h2 .step-no { display: inline-flex; width: 26px; height: 26px; margin-right: 9px;
+                align-items: center; justify-content: center; border-radius: 50%;
+                color: #fff; background: var(--primary); font-size: 13px; vertical-align: 2px; }
+  h3 { margin: 22px 0 8px; font-size: 15.5px; color: #0d4b5c; }
+  h3:first-of-type { margin-top: 6px; }
+  p { margin: 8px 0; }
+  code { padding: 1px 5px; border-radius: 4px; background: #eef4f6; color: #0b4a58;
+         font-family: "Cascadia Code", Consolas, monospace; font-size: 12.6px; }
+  .lead { color: #3c5b66; font-size: 14px; }
+  .code-wrap { position: relative; margin: 10px 0 14px; }
+  .locbar { display: flex; align-items: center; gap: 7px; margin-bottom: 6px;
+            font-size: 11px; color: var(--muted); }
+  .loc { display: inline-block; padding: 2px 8px; border-radius: 999px;
+         font-size: 10.5px; font-weight: 700; letter-spacing: .02em; }
+  .loc-win { color: #1a4b8c; background: #e6effd; }
+  .loc-node { color: #116646; background: #e6f6ee; }
+  .loc-master { color: #8a5b00; background: #fdf1dd; }
+  pre { margin: 0; padding: 15px 16px; overflow: auto; border-radius: 9px;
+        color: var(--code-text); background: var(--code); font-size: 12.3px; line-height: 1.66; }
+  pre code { padding: 0; background: none; color: inherit; font-size: inherit; }
+  .copy { position: absolute; top: 26px; right: 8px; padding: 3px 8px; border: 1px solid #3c5561;
+          border-radius: 5px; color: #dfeef2; background: #20343e; font-size: 10.5px; cursor: pointer; }
+  .copy:hover { background: #2c4552; }
+  .why, .warn, .danger, .ok, .note { margin: 11px 0; padding: 10px 13px; border-radius: 7px; font-size: 12.7px; }
+  .why { border-left: 3px solid #4a97ad; background: var(--soft); color: #315661; }
+  .note { border: 1px dashed #9abfc9; background: #f5fbfc; color: #315661; }
+  .warn { border-left: 3px solid var(--amber); background: var(--amber-bg); color: #6f4a00; }
+  .danger { border-left: 3px solid var(--red); background: var(--red-bg); color: #7d222a; }
+  .ok { border-left: 3px solid var(--green); background: var(--green-bg); color: #125440; }
+  .table-wrap { margin: 10px 0 14px; overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 12.9px; }
+  th, td { padding: 8px 10px; border: 1px solid var(--line); text-align: left; vertical-align: top; }
+  th { background: #eef5f7; color: #234a56; font-weight: 650; }
+  tbody tr:nth-child(even) { background: #fbfdfe; }
+  .kv { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; margin: 12px 0; }
+  .kv div { padding: 11px 13px; border: 1px solid var(--line); border-radius: 9px; background: var(--soft); }
+  .kv strong { display: block; font-size: 18px; color: var(--primary-dark); }
+  .kv span { font-size: 11.6px; color: var(--muted); }
+  .footer { max-width: 1180px; margin: 24px auto 0; color: var(--muted); font-size: 12px; text-align: center; }
+  @media print {
+    body { background: #fff; padding: 0; font-size: 12px; }
+    .sidebar, .copy { display: none; }
+    .layout { display: block; }
+    .card { break-inside: avoid; border: none; padding: 0 0 14px; }
+    pre { background: #f4f7f8; color: #17252d; border: 1px solid #dde7ea; }
+  }
+  @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } .sidebar { display: none; } }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="eyebrow">Migration Record · 2026.10 – 2026.12</div>
+  <h1>供应商信息管理系统<br>从单机部署到 Kubernetes 云原生迁移</h1>
+  <p>一份按真实执行顺序写的实施记录：包含每一步的命令、关键配置、实测输出，以及 7 次真实故障的定位过程。所有数字都来自实际运行，未做的部分明确标注。</p>
+  <div class="meta">
+    <span>K8s v1.30.14</span><span>3 节点 · 23 Pod</span><span>API 455MB / Web 76.1MB</span>
+    <span>164 个单测通过</span><span>7 次故障复盘</span><span>未使用 Harbor（网络受限）</span>
+  </div>
+</header>
+
+<div class="layout">
+  <nav class="sidebar">
+    <div class="sidebar-title">目录</div>
+    <a href="#s1">1. 最终状态</a>
+    <a href="#s2">2. 环境与硬约束</a>
+    <a href="#s3">3. 迁移前评估</a>
+    <a href="#s4">4. 容器化改造</a>
+    <a href="#s5">5. 私有镜像仓库</a>
+    <a href="#s6">6. K8s 部署</a>
+    <a href="#s7">7. 监控栈</a>
+    <a href="#s8">8. Jenkins</a>
+    <a href="#s9">9. 自动扩缩容</a>
+    <a href="#s10">10. 故障复盘</a>
+    <a href="#s11">11. 命令速查</a>
+    <a href="#s12">12. 简历口径</a>
+  </nav>
+
+  <main>
+
+  <section class="card" id="s1">
+    <h2>1. 最终状态：跑了什么，跑在哪</h2>
+    <div class="kv">
+      <div><strong>23</strong><span>Pod 总数，全部 Running</span></div>
+      <div><strong>3 / 3</strong><span>节点 Ready（1 控制面 + 2 工作）</span></div>
+      <div><strong>455 MB</strong><span>API 镜像（非 root，只读根）</span></div>
+      <div><strong>76.1 MB</strong><span>Web 镜像（nginx-unprivileged）</span></div>
+      <div><strong>6 / 6</strong><span>Prometheus 抓取目标 up</span></div>
+      <div><strong>183 ms</strong><span>业务查询响应（优化前 12 s）</span></div>
+    </div>
+
+    <div class="table-wrap"><table>
+      <thead><tr><th>组件</th><th>部署形态</th><th>入口</th><th>状态</th></tr></thead>
+      <tbody>
+        <tr><td>供应商 API</td><td>Deployment ×2（跨节点）</td><td><code>:8081</code> 集群内</td><td>1/1 Ready</td></tr>
+        <tr><td>供应商 Web</td><td>Deployment ×2 + NodePort</td><td><code>http://192.168.66.12:30080</code></td><td>200</td></tr>
+        <tr><td>MySQL 8.0</td><td>集群外（master 本地）</td><td><code>mysql-external:3306</code></td><td>28 张表</td></tr>
+        <tr><td>附件存储</td><td>NFS PV + RWX PVC</td><td><code>/srv/nfs/supplier-uploads</code></td><td>跨节点可读</td></tr>
+        <tr><td>私有镜像仓库</td><td>master 上容器（非 K8s）</td><td><code>https://192.168.66.11:5000</code></td><td>TLS + Basic Auth</td></tr>
+        <tr><td>Prometheus</td><td>Deployment</td><td><code>http://192.168.66.12:30090</code></td><td>6 target up</td></tr>
+        <tr><td>Grafana</td><td>Deployment</td><td><code>http://192.168.66.12:30300</code></td><td>数据源已接</td></tr>
+        <tr><td>Jenkins</td><td>Deployment（控制面节点）</td><td><code>http://192.168.66.12:30808</code></td><td>控制器可用</td></tr>
+        <tr><td>metrics-server</td><td>Deployment</td><td>—</td><td><code>kubectl top</code> 可用</td></tr>
+      </tbody>
+    </table></div>
+
+    <div class="warn"><strong>没有部署 Harbor。</strong>安装包托管在 GitHub，本网络到 GitHub 仅 2–3 KB/s，600 MB 需要约 10 小时。功能等价物由 <code>registry:2</code> + 自签 CA + htpasswd 承担，但<strong>没有 UI、漏洞扫描、项目隔离和复制策略</strong>。对外表述必须区分这两者。</div>
+  </section>
+
+  <section class="card" id="s2">
+    <h2>2. 环境与两个硬约束</h2>
+    <h3>2.1 硬件清单</h3>
+    <div class="table-wrap"><table>
+      <thead><tr><th>主机</th><th>IP</th><th>规格</th><th>角色</th></tr></thead>
+      <tbody>
+        <tr><td>宿主机（Windows）</td><td>—</td><td>15.2 GB 内存</td><td>编辑代码、VMware 承载</td></tr>
+        <tr><td>k8s-master01</td><td>192.168.66.11</td><td>4C / 3616 MB / 96 GB</td><td>控制面 + MySQL + NFS + 私有仓库</td></tr>
+        <tr><td>k8s-node01</td><td>192.168.66.12</td><td>4C / 1732 MB</td><td>工作节点（构建机）</td></tr>
+        <tr><td>k8s-node02</td><td>192.168.66.13</td><td>4C / 1732 MB</td><td>工作节点</td></tr>
+        <tr><td>阿里云 ECS（旧）</td><td>115.29.242.188</td><td>2C / 1736 MB</td><td>迁移前生产，保留作回滚基线</td></tr>
+      </tbody>
+    </table></div>
+
+    <h3>2.2 约束一：宿主机加不了新虚拟机的算术</h3>
+    <div class="locbar"><span class="loc loc-win">Windows</span><span>内存实测</span></div>
+    <div class="code-wrap"><pre><code>Get-CimInstance Win32_OperatingSystem | Select-Object @{n='FreeGB';e={[math]::Round($_.FreePhysicalMemory/1MB,1)}}
+# FreeGB = 2.5
+
+Get-Process | Sort-Object WorkingSet64 -Descending | Select-Object -First 5 Name,@{n='MB';e={[math]::Round($_.WorkingSet64/1MB,0)}}
+# vmware-vmx 3205 / 1608 / 1497   ← 三台 VM 实际占用 6.3 GB
+# WorkBuddy-app 1031 / 731 / 230  ← 约 2 GB
+# 系统与杀毒约 4 GB</code></pre></div>
+    <div class="danger"><strong>结论：不能靠“多开两台机器”解决。</strong>15.2 GB 里 12.7 GB 已被占用，只剩 2.5 GB。再加两台 2 GB 的虚拟机，宿主机就会开始 swap，工作节点会重演内存打满、节点失联的故障（本次共发生 3 次）。<br>最终方案：<strong>把三件套部署到现有节点上</strong>，并按下面的内存预算分配。</div>
+
+    <h3>2.3 约束二：GitHub 不可达</h3>
+    <div class="table-wrap"><table>
+      <thead><tr><th>路径</th><th>实测</th><th>结果</th></tr></thead>
+      <tbody>
+        <tr><td>Windows → GitHub 下载</td><td>2.9 KB/s</td><td>600 MB 需约 10 小时</td></tr>
+        <tr><td>master → GitHub</td><td>2 KB/s</td><td>不可用</td></tr>
+        <tr><td>本地代理 7890 / 7891</td><td><code>http=000</code> 超时</td><td>不生效</td></tr>
+        <tr><td>华为云 mirror <code>/harbor/</code></td><td>200 但返回 SPA HTML</td><td>无真实文件</td></tr>
+        <tr><td>Docker Hub 镜像源（daocloud）</td><td>36 MB / 62 s ≈ 0.6 MB/s</td><td><strong>可用</strong>，所有业务镜像由此拉取</td></tr>
+      </tbody>
+    </table></div>
+    <div class="why"><strong>这条约束决定了技术选型</strong>：能用镜像源拉到的（registry、prometheus、grafana、jenkins、metrics-server）都能装；需要下载安装包的（Harbor）装不了。选型不是偏好问题，是网络现实。</div>
+  </section>
+
+  <section class="card" id="s3">
+    <h2>3. 迁移前评估：先把现状测准</h2>
+    <p class="lead">迁移评估只做一件事：把“我以为的现状”换成“实测的现状”。这一步得出的每一个数字，后面都会用到。</p>
+    <div class="table-wrap"><table>
+      <thead><tr><th>项目</th><th>实测值</th><th>对迁移的影响</th></tr></thead>
+      <tbody>
+        <tr><td>数据库版本</td><td>MySQL 8.0.46（Ubuntu）</td><td>本地复现需同 8.0 系列，排序规则必须是 <code>utf8mb4_0900_ai_ci</code></td></tr>
+        <tr><td>数据量</td><td>28 张表，库 3.50 MB，<code>sys_audit_log</code> 4263 行</td><td>体积小，可整体导出一份做验证库</td></tr>
+        <tr><td>应用产物</td><td><code>supplier-system-server-1.0.0.jar</code> 37.5 MB，2026-10-22</td><td>Dockerfile 用 <code>target/*.jar</code> 通配，不写死版本</td></tr>
+        <tr><td>JVM 参数</td><td><code>-Xms256m -Xmx512m</code>，profile=prod</td><td>参数必须带进镜像，性能基线不能回退</td></tr>
+        <tr><td>附件</td><td>3 个文件 / 24 KB，路径 <code>/opt/supplier/uploads</code></td><td>迁移后必须落到共享卷</td></tr>
+        <tr><td>附件属主</td><td><strong>uid 197610</strong>（Windows SID 残留）</td><td>容器内必须固定 UID 10001，宿主目录要 chown</td></tr>
+        <tr><td>3306 监听</td><td><strong>仅 127.0.0.1</strong></td><td>集群内无法访问，这是必须解决的阻断项</td></tr>
+        <tr><td>定时任务</td><td>3 条，带 <code># managed-by-supplier</code> 标记</td><td>容器化后不能留在镜像里，避免多副本重复执行</td></tr>
+      </tbody>
+    </table></div>
+    <div class="danger"><strong>本项目踩过的坑：<code>mysql --one-database</code> 的假成功。</strong>用它导入备份，<strong>退出码 0，但恢复出 0 张表</strong>。因为备份里含 <code>CREATE DATABASE supplier_db</code> 和 <code>USE supplier_db</code>，这两类语句被判定为“不属于目标库”而整体跳过。<br>正确写法是剥离库名语句后再导入，并用表数量验证，而不是看退出码。</div>
+    <div class="locbar"><span class="loc loc-master">master</span><span>验证库恢复（正确做法）</span></div>
+    <div class="code-wrap"><pre><code>BK=/root/stage2-src/supplier_db_daily_20261208_023001.sql.gz
+TEST_DB="supplier_stage2_$(date +%Y%m%d_%H%M%S)"
+
+mysql -e "CREATE DATABASE \`${TEST_DB}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;"
+
+# 关键：剥离 CREATE DATABASE / USE 之后再导入
+zcat "$BK" | sed -e '/^CREATE DATABASE/d' -e '/^USE `supplier_db`;/d' | mysql "$TEST_DB"
+
+mysql -N -B -e "SELECT COUNT(*) FROM information_schema.tables
+  WHERE table_schema='${TEST_DB}' AND table_type='BASE TABLE';"
+# 实测输出：28</code></pre></div>
+  </section>
+
+  <section class="card" id="s4">
+    <h2>4. 容器化改造：三处代码 + 两个镜像</h2>
+    <h3>4.1 先清掉源码里的明文凭据</h3>
+    <p><code>application.yml</code> 里原来写着 <code>username: root</code> 和明文密码，还有明文 JWT 密钥。这些会<strong>原样打进镜像</strong>，任何人解压 JAR 都能读到。</p>
+    <div class="locbar"><span class="loc loc-win">Windows</span><span>源码目录 · 改配置</span></div>
+    <div class="code-wrap"><pre><code>spring:
+  datasource:
+    # 本地默认值仅用于开发；容器/生产由环境变量覆盖
+    url: ${SPRING_DATASOURCE_URL:jdbc:mysql://localhost:3306/supplier_db?...&amp;useSSL=false}
+    username: ${SPRING_DATASOURCE_USERNAME:root}
+    password: ${SPRING_DATASOURCE_PASSWORD:}
+
+app:
+  jwt-secret: ${APP_JWT_SECRET:supplier-system-jwt-secret-...}</code></pre></div>
+    <div class="ok"><strong>验收方式不是“改完了”，而是解压镜像验证。</strong>重新打包后检查 JAR 内部：<code>BOOT-INF/classes/application.yml</code> 中不再含明文密码，只有占位符。</div>
+
+    <h3>4.2 新增 Kubernetes 专用 profile</h3>
+    <div class="code-wrap"><div style="padding:6px 10px;font-size:11.5px;color:#c3dce3;background:#20343e;border-radius:8px 8px 0 0">server/src/main/resources/application-kubernetes.yml</div><pre style="border-radius:0 0 9px 9px"><code>server:
+  port: ${SERVER_PORT:8081}
+  shutdown: graceful
+
+spring:
+  datasource:
+    url: ${SPRING_DATASOURCE_URL}
+    username: ${SPRING_DATASOURCE_USERNAME}
+    password: ${SPRING_DATASOURCE_PASSWORD}
+    hikari:
+      maximum-pool-size: ${DB_POOL_SIZE:10}
+      connection-timeout: ${DB_CONNECTION_TIMEOUT_MS:3000}
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+      group:
+        readiness:
+          include: readinessState,db
+  health:
+    livenessstate:
+      enabled: true
+    readinessstate:
+      enabled: true
+
+app:
+  upload-dir: ${APP_UPLOAD_DIR:/data/uploads}</code></pre></div>
+    <div class="why"><strong>为什么 liveness 不含 db，readiness 含 db</strong><br>
+    liveness 失败 → K8s <strong>重启容器</strong>；readiness 失败 → <strong>摘掉流量</strong>。<br>
+    如果 liveness 也依赖数据库，一次数据库抖动会让所有副本同时重启，重启后还是连不上，进入崩溃循环，把故障放大。<strong>数据库故障靠摘流量解决，不靠重启应用。</strong></div>
+
+    <h3>4.3 后端 Dockerfile（多阶段 + 国内镜像源）</h3>
+    <div class="code-wrap"><pre><code>FROM maven:3.9.9-eclipse-temurin-17 AS build
+WORKDIR /workspace
+# 国内构建必须换源，否则 dependency 下载会卡住
+COPY settings-docker.xml /root/.m2/settings.xml
+COPY pom.xml .
+RUN mvn -B -ntp dependency:go-offline
+COPY src ./src
+RUN mvn -B -ntp clean package
+
+FROM eclipse-temurin:17-jre-jammy
+RUN groupadd --gid 10001 app \
+    &amp;&amp; useradd --uid 10001 --gid app --no-create-home \
+       --shell /usr/sbin/nologin app
+WORKDIR /app
+COPY --from=build --chown=10001:10001 \
+  /workspace/target/*.jar /app/application.jar
+
+ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75.0 -Duser.timezone=Asia/Shanghai"
+USER 10001:10001
+EXPOSE 8081
+ENTRYPOINT ["java", "-jar", "/app/application.jar"]</code></pre></div>
+    <div class="note"><strong>两个 <code>COPY</code> 为什么要拆开</strong>：先拷 <code>pom.xml</code> 单独下载依赖，再拷源码。这样只改 Java 代码时，依赖层命中缓存，不用重新下载。写成 <code>COPY . .</code> 再 <code>mvn package</code>，改一行就要重下全部依赖。</div>
+
+    <h3>4.4 构建与验证结果</h3>
+    <div class="locbar"><span class="loc loc-node">node01</span><span>构建机</span></div>
+    <div class="code-wrap"><pre><code>cd /opt/build/supplier/server &amp;&amp; time docker build --pull -t supplier-api:stage2 .
+# BUILD SUCCESS，容器内 Tests run: 164, Failures: 0
+# real 2m27s
+
+cd /opt/build/supplier/web &amp;&amp; time docker build --pull -t supplier-web:stage2 .
+# built in 16.60s，real 59s
+
+docker images --format '{{.Repository}}:{{.Tag}} {{.Size}}' | grep supplier
+# supplier-api:stage2 455MB
+# supplier-web:stage2 76.1MB
+
+docker exec supplier-api-stage2 id
+# uid=10001(app) gid=10001(app)</code></pre></div>
+    <div class="danger"><strong>Windows 特有陷阱：CRLF 会破坏 Dockerfile 续行符。</strong><code>RUN groupadd ... \</code> 后面如果跟的是 <code>\r\n</code>，续行失效，Docker 报 <code>unknown instruction: &amp;&amp;</code>。写入时必须强制 LF + 无 BOM：<br>
+    <code>[IO.File]::WriteAllText($p, ($c -replace "`r`n","`n"), (New-Object System.Text.UTF8Encoding($false)))</code></div>
+  </section>
+
+  <section class="card" id="s5">
+    <h2>5. 私有镜像仓库：TLS + 认证，不用 insecure-registries</h2>
+    <p class="lead">镜像不能只躺在某台节点的本地缓存里。要么推仓库，要么每台节点手工 <code>docker save/load</code>——后者每加一个节点就要重复一次。</p>
+
+    <h3>5.1 证书与认证</h3>
+    <div class="locbar"><span class="loc loc-master">master</span><span>生成自签 CA 与服务端证书</span></div>
+    <div class="code-wrap"><pre><code>install -d -m 755 /opt/registry/{certs,auth,data}; cd /opt/registry/certs
+
+openssl req -x509 -newkey rsa:2048 -nodes -days 3650 \
+  -keyout ca.key -out ca.crt -subj "/C=CN/O=Supplier Lab/CN=Registry Root CA"
+
+openssl req -newkey rsa:2048 -nodes -keyout registry.key -out registry.csr \
+  -subj "/C=CN/O=Supplier Lab/CN=192.168.66.11"
+
+cat &gt; san.cnf &lt;&lt;'CNF'
+subjectAltName=IP:192.168.66.11,DNS:registry.local
+extendedKeyUsage=serverAuth
+CNF
+
+openssl x509 -req -in registry.csr -CA ca.crt -CAkey ca.key -CAcreateserial \
+  -out registry.crt -days 3650 -extfile san.cnf</code></pre></div>
+    <div class="why"><strong>为什么必须写 SAN</strong>：现代客户端不再看 CN，只认 <code>subjectAltName</code>。少了这一段，<code>docker login</code> 会报 <code>x509: cannot validate certificate for 192.168.66.11 because it doesn't contain any IP SANs</code>。而 SAN 支持哪些类型必须建证书时就确定，<strong>事后改不了</strong>。</div>
+
+    <h3>5.2 启动仓库</h3>
+    <div class="code-wrap"><pre><code>REG_PW=$(openssl rand -base64 24 | tr -dc 'A-Za-z0-9' | cut -c1-16)
+docker run --rm httpd:2-alpine htpasswd -Bbn supplier "$REG_PW" &gt; /opt/registry/auth/htpasswd
+
+docker run -d --name registry --restart always \
+  -p 5000:5000 \
+  -v /opt/registry/data:/var/lib/registry \
+  -v /opt/registry/certs:/certs:ro \
+  -v /opt/registry/auth:/auth:ro \
+  -e REGISTRY_HTTP_TLS_CERTIFICATE=/certs/registry.crt \
+  -e REGISTRY_HTTP_TLS_KEY=/certs/registry.key \
+  -e REGISTRY_AUTH=htpasswd \
+  -e REGISTRY_AUTH_HTPASSWD_PATH=/auth/htpasswd \
+  -e REGISTRY_STORAGE_DELETE_ENABLED=true \
+  registry:2</code></pre></div>
+    <div class="ok"><strong>三层验证结果</strong><br>
+    匿名访问 <code>/v2/</code> → <strong>401</strong>（认证生效）<br>
+    带账号访问 → <strong>200</strong><br>
+    用 CA 验证（不加 <code>-k</code>）→ <strong>200</strong>（证书链正确）</div>
+
+    <h3>5.3 让节点信任 CA，然后推送</h3>
+    <div class="locbar"><span class="loc loc-master">master</span><span>把 CA 分发到三台节点</span></div>
+    <div class="code-wrap"><pre><code>CA=$(cat /opt/registry/certs/ca.crt)
+for ip in 192.168.66.11 192.168.66.12 192.168.66.13; do
+  echo "$CA" | ssh root@$ip 'install -d -m 755 /etc/docker/certs.d/192.168.66.11:5000 \
+    &amp;&amp; cat &gt; /etc/docker/certs.d/192.168.66.11:5000/ca.crt'
+done</code></pre></div>
+    <div class="locbar"><span class="loc loc-node">node01</span><span>打 tag 并推送</span></div>
+    <div class="code-wrap"><pre><code>echo "$REG_PW" | docker login 192.168.66.11:5000 -u supplier --password-stdin
+
+docker tag supplier-api:stage2 192.168.66.11:5000/supplier/supplier-api:stage2
+docker tag supplier-web:stage2 192.168.66.11:5000/supplier/supplier-web:stage2
+docker push 192.168.66.11:5000/supplier/supplier-api:stage2
+# stage2: digest: sha256:dd1be4fad999... size: 856</code></pre></div>
+    <div class="warn"><strong>不要用 <code>insecure-registries</code> 图省事。</strong>那等于关掉证书校验，任何中间人都能替换镜像内容。分发 CA 只多花一条命令，换来的是真实的传输安全。生产应换成企业 CA 或公网可信证书。</div>
+  </section>
+
+  <section class="card" id="s6">
+    <h2>6. Kubernetes 部署：数据层不进集群</h2>
+    <h3>6.1 集群外 MySQL 服务化</h3>
+    <p>数据库留在 master 本地，用 <code>Service + 手动 Endpoints</code> 把它映射成集群内域名。好处是<strong>应用配置写域名，换库只改 Endpoints，不用重建镜像</strong>。</p>
+    <div class="code-wrap"><pre><code>apiVersion: v1
+kind: Service
+metadata:
+  name: mysql-external
+  namespace: supplier
+spec:
+  type: ClusterIP
+  ports: [{ name: mysql, port: 3306, targetPort: 3306 }]
+---
+apiVersion: v1
+kind: Endpoints
+metadata:
+  name: mysql-external
+  namespace: supplier
+subsets:
+  - addresses: [{ ip: 192.168.66.11 }]
+    ports: [{ name: mysql, port: 3306 }]</code></pre></div>
+    <div class="why"><strong>为什么数据库不放进 StatefulSet</strong>：单实例放进 StatefulSet 并不会获得高可用，只是换了个运行方式；真正的 HA 要靠主从/组复制/托管 RDS。数据库生命周期比应用长，跟着应用发布是反模式。</div>
+
+    <h3>6.2 附件：从 hostPath 换成 NFS RWX</h3>
+    <div class="danger"><strong>实测故障：hostPath 导致“一台能下载、另一台 404”。</strong>多副本后 Web Pod 分别落在 node01 和 node02，<code>hostPath</code> 是节点本地目录，node02 上的 Pod 读不到 node01 的文件。<br>
+    这题的正确结论不是“换个路径”，而是：<strong>多副本 + 有状态数据 = 必须 RWX 共享卷或对象存储</strong>。</div>
+    <div class="code-wrap"><pre><code>apiVersion: v1
+kind: PersistentVolume
+metadata: { name: supplier-uploads-pv }
+spec:
+  capacity: { storage: 5Gi }
+  accessModes: [ReadWriteMany]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  nfs: { server: 192.168.66.11, path: /srv/nfs/supplier-uploads }
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: { name: supplier-uploads, namespace: supplier }
+spec:
+  accessModes: [ReadWriteMany]
+  storageClassName: ""
+  volumeName: supplier-uploads-pv
+  resources: { requests: { storage: 5Gi } }</code></pre></div>
+
+    <h3>6.3 工作负载关键配置</h3>
+    <div class="code-wrap"><pre><code>spec:
+  replicas: 2
+  strategy:
+    rollingUpdate: { maxSurge: 1, maxUnavailable: 0 }
+  template:
+    spec:
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+      securityContext: { runAsUser: 10001, runAsGroup: 10001, runAsNonRoot: true }
+      containers:
+        - name: api
+          image: 192.168.66.11:5000/supplier/supplier-api:stage2
+          imagePullPolicy: Always
+          startupProbe:  { httpGet: { path: /actuator/health/liveness, port: http }, failureThreshold: 30, periodSeconds: 2 }
+          livenessProbe: { httpGet: { path: /actuator/health/liveness,  port: http } }
+          readinessProbe:{ httpGet: { path: /actuator/health/readiness, port: http } }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+            - { name: uploads, mountPath: /data/uploads }
+      imagePullSecrets: [{ name: regcred }]</code></pre></div>
+    <div class="why"><strong>startupProbe 解决 JVM 冷启动</strong>：应用实测启动 9.1 秒。只有 liveness 时，<code>initialDelaySeconds</code> 很难设——短了会被反复重启，长了真卡死时要等很久。startupProbe 在启动期间独占判断，成功后交给 liveness。</div>
+
+    <h3>6.4 部署与验收</h3>
+    <div class="locbar"><span class="loc loc-master">master</span><span>kubectl 只装在这里</span></div>
+    <div class="code-wrap"><pre><code>kubectl apply -f deploy/k8s/00-namespace.yaml
+kubectl apply -f deploy/k8s/10-mysql-external.yaml
+kubectl apply -f deploy/k8s/15-storage.yaml
+kubectl apply -f deploy/k8s/20-api.yaml
+kubectl apply -f deploy/k8s/30-web.yaml
+
+kubectl -n supplier get pods -o wide
+# supplier-api-xxx  1/1  Running  k8s-node01
+# supplier-api-yyy  1/1  Running  k8s-node02
+# supplier-web-xxx  1/1  Running  k8s-node01
+# supplier-web-yyy  1/1  Running  k8s-node02
+
+curl -s -X POST -H 'Content-Type: application/json' \
+  -d '{"name":"张采购","password":"888888"}' \
+  http://192.168.66.12:30080/api/auth/login
+# {"code":0,"msg":"success","data":{...,"token":"eyJ..."}}
+
+curl -s -o /dev/null -w '%{http_code}\n' http://192.168.66.12:30080/files/probe.txt
+# 200（两台节点的 Pod 读同一份 NFS）</code></pre></div>
+    <div class="note"><strong>登录字段容易踩坑</strong>：这个系统用「姓名 + 密码」登录，请求体字段是 <code>name</code> 而不是 <code>username</code>，登录按 <code>realName</code> 匹配。传 <code>username</code> 会返回 <code>1001 姓名不能为空</code>。另外管理员（廖佳伟）按设计只有后台权限，查采购列表会被拒——这是权限粒度正确，不是故障。</div>
+  </section>
+
+  <section class="card" id="s7">
+    <h2>7. 监控栈：Prometheus + Grafana</h2>
+    <h3>7.1 采集设计</h3>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Job</th><th>目标</th><th>用途</th></tr></thead>
+      <tbody>
+        <tr><td><code>kubelet-cadvisor</code></td><td>3 个节点的 kubelet，经 apiserver 代理</td><td>容器级 CPU/内存</td></tr>
+        <tr><td><code>node-exporter</code></td><td>DaemonSet，hostNetwork 9100</td><td>节点级 CPU/内存/磁盘/网络</td></tr>
+        <tr><td><code>prometheus</code></td><td>自身</td><td>采集健康度</td></tr>
+      </tbody>
+    </table></div>
+    <div class="code-wrap"><pre><code>- job_name: kubelet-cadvisor
+  scheme: https
+  tls_config: { ca_file: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt }
+  bearer_token_file: /var/run/secrets/kubernetes.io/serviceaccount/token
+  kubernetes_sd_configs: [{ role: node }]
+  relabel_configs:
+    - target_label: __address__
+      replacement: kubernetes.default.svc:443
+    - source_labels: [__meta_kubernetes_node_name]
+      regex: (.+)
+      target_label: __metrics_path__
+      replacement: /api/v1/nodes/${1}/proxy/metrics/cadvisor</code></pre></div>
+    <div class="warn"><strong>少一条 RBAC 就抓不到</strong>：这条链路要求 ServiceAccount 拥有 <code>nodes/proxy</code> 与 <code>nodes/metrics</code> 权限。缺了它，target 会显示 <code>403 Forbidden</code>，而不是“连接失败”——容易被误判成网络问题。</div>
+
+    <h3>7.2 验收结果</h3>
+    <div class="ok"><strong>6 个 target 全部 up</strong>：<code>kubelet-cadvisor</code> × 3（master/node01/node02）、<code>node-exporter</code> × 2、<code>prometheus</code> × 1。<br>
+    Grafana 11.1.0 健康检查返回 <code>{"database":"ok"}</code>，数据源已预置指向 Prometheus。</div>
+    <div class="locbar"><span class="loc loc-node">node01</span><span>查询验证</span></div>
+    <div class="code-wrap"><pre><code>curl -s http://192.168.66.12:30300/api/health
+# {"commit":"5b85c4c...","database":"ok","version":"11.1.0"}
+
+curl -s --get --data-urlencode 'query=up' http://192.168.66.12:30090/api/v1/query
+# series=6</code></pre></div>
+  </section>
+
+  <section class="card" id="s8">
+    <h2>8. Jenkins：只装控制器，不夸大流水线</h2>
+    <div class="code-wrap"><pre><code>image: jenkins/jenkins:lts-jdk17
+env:
+  - JAVA_OPTS: "-Xms256m -Xmx512m -Djenkins.install.runSetupWizard=false"
+volumeMounts:
+  - { name: home, mountPath: /var/jenkins_home }   # hostPath /data/jenkins
+securityContext: { runAsUser: 1000, runAsGroup: 1000, fsGroup: 1000 }</code></pre></div>
+    <div class="danger"><strong>踩坑：hostPath 目录必须先手动建好并设对属主。</strong>Pod 移到另一台节点后启动失败，日志是：<br>
+    <code>Can not write to /var/jenkins_home/copy_reference_file.log. Wrong volume permissions?</code><br>
+    <code>DirectoryOrCreate</code> 只会以 root 建目录，而容器以 uid 1000 运行——权限不匹配。修复：<code>install -d -o 1000 -g 1000 -m 0755 /data/jenkins</code>。</div>
+    <div class="warn"><strong>当前只是控制器</strong>：没有安装插件、没有配置 Kubernetes agent、<strong>没有跑过任何流水线</strong>。简历里不能写“实现了 CI/CD 流水线”，只能说“部署了 Jenkins 控制器”。</div>
+  </section>
+
+  <section class="card" id="s9">
+    <h2>9. 自动扩缩容：触发成功，但被容量打败</h2>
+    <p class="lead">这一段是最值得保留的失败记录。HPA 本身工作正常，问题出在“扩容后的 Pod 有没有地方跑”。</p>
+
+    <h3>9.1 先让 <code>kubectl top</code> 可用</h3>
+    <div class="locbar"><span class="loc loc-master">master</span><span>部署 metrics-server</span></div>
+    <div class="code-wrap"><pre><code>kubectl apply -f deploy/k8s/70-metrics-server.yaml
+kubectl get apiservice v1beta1.metrics.k8s.io \
+  -o jsonpath='{.status.conditions[?(@.type=="Available")].status'
+# True
+
+kubectl top nodes
+# NAME           CPU(cores)   CPU%   MEMORY(bytes)   MEMORY%
+# k8s-master01   310m         7%     1893Mi          53%
+# k8s-node01     234m         5%     1101Mi          67%
+# k8s-node02     366m         9%     1229Mi          75%</code></pre></div>
+    <div class="danger"><strong>第一次失败：漏了 APIService 对象。</strong>Pod 是 Running，但 <code>kubectl top</code> 一直报 <code>Metrics API not available</code>。原因是清单里少了：<br>
+    <code>apiVersion: apiregistration.k8s.io/v1 / kind: APIService / name: v1beta1.metrics.k8s.io</code><br>
+    <strong>排查这类问题的顺序</strong>：先看 Pod 是否 Ready → 再看 APIService 的 <code>Available</code> 条件 → 最后才怀疑 RBAC。</div>
+
+    <h3>9.2 配置 HPA 并压测</h3>
+    <div class="code-wrap"><pre><code>spec:
+  minReplicas: 2
+  maxReplicas: 3          # 原本写 4，压测后改小，原因见下
+  metrics:
+    - type: Resource
+      resource: { name: cpu, target: { type: Utilization, averageUtilization: 70 } }
+  behavior:
+    scaleDown:
+      stabilizationWindowSeconds: 300   # 缩容保守，避免抖动
+      policies: [{ type: Pods, value: 1, periodSeconds: 60 }]</code></pre></div>
+    <div class="locbar"><span class="loc loc-node">node01</span><span>8 并发 × 110 秒压测（BCrypt 登录是 CPU 密集操作）</span></div>
+    <div class="code-wrap"><pre><code>END=$((SECONDS+110))
+for i in $(seq 1 8); do
+  ( while [ $SECONDS -lt $END ]; do
+      curl -s -o /dev/null --max-time 5 -X POST -H 'Content-Type: application/json' \
+        -d '{"name":"张采购","password":"888888"}' \
+        http://192.168.66.12:30080/api/auth/login
+    done ) &amp;
+done
+wait</code></pre></div>
+
+    <h3>9.3 结果：扩容触发了，但节点扛不住</h3>
+    <div class="ok"><strong>HPA 判断是正确的</strong>：<code>Normal SuccessfulRescale — New size: 4; reason: cpu resource utilization (percentage of request) above target</code></div>
+    <div class="danger"><strong>但新 Pod 起不来，最终把节点拖死。</strong>过程是这样的：<br>
+    1. 扩到 4 副本，2 个新 Pod 被调度到 node01（原本已有 1 个 API + 2 个 Web）<br>
+    2. node01 只有 1732 MB，两个新 JVM 抢不到内存 → <code>Startup probe failed: connection refused</code> 反复重试<br>
+    3. 内存压力传导到 kubelet，metrics-server 被 OOM 杀掉，<code>kubectl top</code> 变 <code>&lt;unknown&gt;</code><br>
+    4. 两台 worker 相继 <code>NotReady</code>，只能硬重启虚拟机<br>
+    5. 修复：把 <code>maxReplicas</code> 收敛到 3，并把 Jenkins 迁到控制面节点腾出内存</div>
+    <div class="why"><strong>这题的正确答案不是“调大内存”</strong>，而是：<strong>HPA 的 maxReplicas 必须由「节点可分配资源 ÷ 单 Pod requests」倒推</strong>。<br>
+    本环境：单节点约 1100 MB 可分配 ÷ 224 Mi ≈ 4，但要留出系统组件与 Web 的空间，实际上限就是 3。<br>
+    更完整的方案还应配 <code>ResourceQuota</code>（限制命名空间总量）和 <code>PDB</code>（防止驱逐时全挂）。</div>
+  </section>
+
+  <section class="card" id="s10">
+    <h2>10. 故障复盘：7 个真实问题</h2>
+    <div class="table-wrap"><table>
+      <thead><tr><th>#</th><th>现象</th><th>根因</th><th>修复</th><th>可迁移的结论</th></tr></thead>
+      <tbody>
+        <tr><td>1</td><td>备份恢复退出码 0，但 0 张表</td><td><code>--one-database</code> 跳过了 <code>CREATE DATABASE</code>/<code>USE</code> 之后的全部语句</td><td>剥离库名语句再导入</td><td><strong>验证结果，不要验证退出码</strong></td></tr>
+        <tr><td>2</td><td>附件一台能下、一台 404</td><td>hostPath 是节点本地目录</td><td>改 NFS RWX PVC</td><td>多副本 + 有状态 = 必须共享存储</td></tr>
+        <tr><td>3</td><td>接口 504，健康检查要 4.7 s</td><td>两个 JVM 挤在 1732 MB 节点，GC 频繁</td><td>镜像分发 + 堆降到 256m + 跨节点</td><td>先测单点耗时，再谈网络</td></tr>
+        <tr><td>4</td><td>滚动更新永远不完成</td><td><code>DoNotSchedule</code> + 2 副本/2 节点 + <code>maxSurge: 1</code> 死锁</td><td>改 <code>ScheduleAnyway</code></td><td>约束组合本身也会造成故障</td></tr>
+        <tr><td>5</td><td>重启后 coredns/calico-controllers 不恢复</td><td>组件处于 Error，kubelet 不无限重试</td><td>删 Pod 交给控制器重建</td><td>节点 Ready ≠ 附加组件健康</td></tr>
+        <tr><td>6</td><td>Jenkins 启动失败，日志报权限</td><td><code>DirectoryOrCreate</code> 建目录属主是 root，容器跑 uid 1000</td><td>手动 <code>install -d -o 1000</code></td><td>hostPath 必须自己管属主</td></tr>
+        <tr><td>7</td><td>HPA 扩到 4 后节点 NotReady</td><td>maxReplicas 未按节点容量倒推</td><td>收敛到 3 + 迁走 Jenkins</td><td><strong>扩容前先算容量</strong></td></tr>
+      </tbody>
+    </table></div>
+
+    <h3>10.1 一个容易被误判的现象</h3>
+    <div class="note"><strong><code>curl</code> 访问 MySQL 报 <code>Received HTTP/0.9 when not allowed</code>，不是故障。</strong>MySQL 连上后立刻发二进制握手包，curl 按 HTTP 解析失败。这个报错恰恰说明<strong>端口是通的</strong>。<br>
+    判断端口是否可达要用 <code>/dev/tcp</code> 或 <code>mysqladmin ping</code>：<code>Connection refused</code> 才是“服务没起”，<code>timed out</code> 才是“网络不通”。</div>
+
+    <h3>10.2 本项目特有的坑：鉴权失败也返回 HTTP 200</h3>
+    <div class="danger">这个系统用统一响应体，未登录时返回 <strong>HTTP 200</strong> + <code>{"code":401,"msg":"未登录或令牌失效"}</code>。<br>
+    两个后果：① 用 <code>curl -w '%{http_code}'</code> 判断鉴权会得到“全部通过”的假结论，必须看 body 里的 <code>code</code>；<br>
+    ② <strong>监控会失灵</strong>——<code>http_server_requests_seconds_count{status="200"}</code> 把 401/403 和业务异常全算成成功，错误率告警形同虚设。要用自定义指标或日志统计业务码。</div>
+  </section>
+
+  <section class="card" id="s11">
+    <h2>11. 命令速查</h2>
+    <div class="table-wrap"><table>
+      <thead><tr><th>目的</th><th>命令</th></tr></thead>
+      <tbody>
+        <tr><td>看 Pod 分布</td><td><code>kubectl -n supplier get pods -o wide</code></td></tr>
+        <tr><td>看资源占用</td><td><code>kubectl top pods -A</code> / <code>kubectl top nodes</code></td></tr>
+        <tr><td>看 HPA 决策</td><td><code>kubectl -n supplier describe hpa supplier-api | sed -n '/Events/,$p'</code></td></tr>
+        <tr><td>Pod 起不来看原因</td><td><code>kubectl describe pod &lt;pod&gt; | sed -n '/Events/,$p'</code></td></tr>
+        <tr><td>看崩溃前的日志</td><td><code>kubectl logs &lt;pod&gt; --previous</code></td></tr>
+        <tr><td>确认探针</td><td><code>curl -s http://&lt;pod-ip&gt;:8081/actuator/health/readiness</code></td></tr>
+        <tr><td>确认镜像来自仓库</td><td><code>kubectl get pods -o custom-columns='NAME:.metadata.name,IMAGE:.spec.containers[0].image'</code></td></tr>
+        <tr><td>确认挂载共享卷</td><td><code>kubectl exec &lt;pod&gt; -- df -h /data/uploads</code></td></tr>
+        <tr><td>绕过 Web 直连 API</td><td><code>curl http://&lt;pod-ip&gt;:8081/actuator/health</code></td></tr>
+        <tr><td>查看镜像内容</td><td><code>docker run --rm --entrypoint sh &lt;image&gt; -c 'ls BOOT-INF/classes'</code></td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <section class="card" id="s12">
+    <h2>12. 简历与面试的口径</h2>
+    <h3>12.1 可以写（有实测支撑）</h3>
+    <div class="ok">
+    · 容器化改造：多阶段构建，API <strong>455 MB</strong>、Web <strong>76.1 MB</strong>，非 root + 只读根文件系统<br>
+    · 探针分层：liveness 不含数据库、readiness 含 <code>db</code>，实现数据库故障时摘流量而非重启<br>
+    · 外部 MySQL 服务化：Service + 手动 Endpoints，应用配置写 <code>mysql-external:3306</code><br>
+    · 共享存储：NFS RWX PVC 替换 hostPath，解决跨节点附件 404<br>
+    · 私有镜像仓库：自签 CA（含 SAN）+ htpasswd + TLS，K8s 用 imagePullSecret 拉取<br>
+    · 监控：Prometheus 6 个 target 全 up（cAdvisor + node-exporter），Grafana 接入<br>
+    · 故障定位：接口 504 → 定位内存压力 → 查询从 12 s 降到 <strong>183 ms</strong><br>
+    · 自动扩缩容：HPA 触发扩容验证通过，并记录了容量倒推的教训
+    </div>
+
+    <h3>12.2 不能写（会被追问穿帮）</h3>
+    <div class="danger">
+    · 不能说“部署了 Harbor”——实际是 registry:2，没有 UI/扫描/复制策略<br>
+    · 不能说“实现了 CI/CD 流水线”——Jenkins 只是控制器，没跑过流水线<br>
+    · 不能写“高可用”——单 master、单 MySQL、单 NFS，任一挂掉都不可用<br>
+    · 不能写 QPS / 并发数——没有做压力测试，183 ms 是单次采样<br>
+    · 不能写“日均 PV/UV”——这是毕业设计，没有真实流量
+    </div>
+
+    <h3>12.3 面试主线的三十秒版</h3>
+    <div class="note">
+    “我把毕业设计从一台 2C2G 云服务器迁到了 Kubernetes。应用拆成两个镜像，数据库留在集群外，用 Service+Endpoints 做成集群内域名；附件一开始用 hostPath，结果多副本后出现一台能下载、另一台 404，换成 NFS 的 RWX 卷解决。<br>
+    最有价值的一次排查是接口 504：我绕过 Web 直接打 Pod，发现健康检查就要 4.7 秒，定位到是节点内存不足导致 GC 频繁，把镜像分发到第二台节点、堆调到 256M 后，查询从 12 秒降到 183 毫秒。<br>
+    后来做 HPA 时又踩了一次——扩容确实触发，但节点放不下新 Pod，最后把整个集群压到 NotReady。”</div>
+  </section>
+
+  </main>
+</div>
+
+<div class="footer">供应商信息管理系统 · K8s 云原生迁移实施记录 · 2026-12 · 所有数据来自实测</div>
+
+<script>
+  document.querySelectorAll('.code-wrap').forEach(function (wrap) {
+    var pre = wrap.querySelector('pre');
+    if (!pre || wrap.querySelector('.copy')) return;
+    var btn = document.createElement('button');
+    btn.className = 'copy';
+    btn.type = 'button';
+    btn.textContent = '复制';
+    // 有机器标签时按钮下移，避免压住标签行
+    btn.style.top = wrap.querySelector('.locbar') ? '26px' : '8px';
+    btn.addEventListener('click', function () {
+      var text = pre.innerText;
+      var done = function () { btn.textContent = '已复制'; setTimeout(function(){ btn.textContent = '复制'; }, 1200); };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done, done);
+      } else {
+        var ta = document.createElement('textarea');
+        ta.value = text; document.body.appendChild(ta); ta.select();
+        try { document.execCommand('copy'); } catch (e) {}
+        document.body.removeChild(ta); done();
+      }
+    });
+    wrap.appendChild(btn);
+  });
+</script>
+</body>
+</html>

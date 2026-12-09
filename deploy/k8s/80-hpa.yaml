@@ -1,0 +1,42 @@
+# 基于 CPU 的自动扩缩容。
+# target 百分比是「相对 requests.cpu」，本项目 requests 为 200m，
+# 因此 70% 等于单 Pod 约 140m CPU。
+#
+# 实测教训（2026-12-09）：maxReplicas 设 4 时，压测确实触发扩到 4，
+# 但单节点仅 1732MB，第 3、4 个 JVM 起不来 —— startupProbe 反复失败，
+# 节点内存被打满，最终两台 worker 均 NotReady。
+# 结论：HPA 的上限必须由「节点可分配资源 / 单 Pod requests」倒推，
+# 不能只写一个看起来合理的数字。本环境上限取 3。
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: supplier-api
+  namespace: supplier
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: supplier-api
+  minReplicas: 2
+  maxReplicas: 3
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 0
+      policies:
+        - type: Percent
+          value: 100
+          periodSeconds: 30
+    scaleDown:
+      # 缩容更保守：5 分钟内不下降，避免抖动
+      stabilizationWindowSeconds: 300
+      policies:
+        - type: Pods
+          value: 1
+          periodSeconds: 60
