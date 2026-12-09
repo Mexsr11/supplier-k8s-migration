@@ -227,10 +227,10 @@ curl -o /dev/null -w '%{http_code}\n' http://<node-ip>:30080/
 
 | 项 | 状态 | 说明 |
 |---|---|---|
-| 私有镜像仓库 | **已运行**（registry:2） | TLS + Basic Auth + 删除开关；K8s 用 `imagePullSecret` 拉取，`imagePullPolicy: Always` 验证过确实走仓库 |
+| 私有镜像仓库 | **两套并存** | registry:2（192.168.66.11:5000，TLS+htpasswd，流水线推送目标）；Harbor 2.15.5（192.168.66.13，node02）。**Harbor 在 node02 多次 OOM 重启后 token 认证失效**，故流水线用 registry:2 |
 | Harbor | **未部署** | 安装包托管在 GitHub，本网络到 GitHub 仅 2–3 KB/s，600MB 拉不下来。功能等价物由 registry:2 承担，但**没有 UI、漏洞扫描、项目隔离与复制策略** |
 | Prometheus + Grafana | **已运行** | 6 个 target 全部 up：3 个 kubelet cAdvisor + 2 个 node-exporter + 自身 |
-| Jenkins | **已运行（仅控制器）** | 未安装插件、未配置 Kubernetes agent、未跑过流水线 |
+| Jenkins | **已运行并跑通流水线** | Freestyle 任务 `supplier-api-cd`：构建 → 推 registry:2 → `kubectl set image` → 等滚动；已连续构建 #3/#4 成功。容器挂载宿主 docker.sock 与 kubectl，未用 agent Pod（省内存） |
 | metrics-server | 未安装 | 因此 `kubectl top` 不可用，HPA 也无法工作 |
 | HPA / NetworkPolicy / PDB | 未编写 | 需要有 metrics-server 与 CNI 策略后再加 |
 | 多 master / MySQL 主从 / NFS 高可用 | 未做 | 单点，实验环境取舍 |

@@ -3,8 +3,12 @@ kind: Namespace
 metadata:
   name: devops
 ---
-# Jenkins 控制器。持久化用 hostPath：实验环境没有 StorageClass，
-# 生产应改为 PVC（有状态数据不能随 Pod 消失）。
+# Jenkins 控制器：具备「构建镜像 + 部署」能力
+# 设计取舍（实验环境）：
+#   1. 挂载宿主机 docker.sock，容器内直接 docker build/push，不必再跑 agent Pod（省内存）
+#      代价：容器等价于宿主 root 权限，仅限实验环境
+#   2. 挂载宿主机 docker 与 kubectl 二进制（静态 Go 程序，Debian 容器可直接执行）
+#   3. 用 supplementalGroups 加入宿主 docker 组(gid 991)，避免以 root 运行
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -23,31 +27,36 @@ spec:
         app: jenkins
     spec:
       nodeSelector:
-        kubernetes.io/hostname: k8s-node01
+        kubernetes.io/hostname: k8s-master01
+      tolerations:
+        - key: node-role.kubernetes.io/control-plane
+          operator: Exists
+          effect: NoSchedule
       securityContext:
         runAsUser: 1000
         runAsGroup: 1000
         fsGroup: 1000
+        supplementalGroups: [991]
       containers:
         - name: jenkins
           image: jenkins/jenkins:lts-jdk17
           env:
             - name: JAVA_OPTS
-              value: "-Xms256m -Xmx512m -Djenkins.install.runSetupWizard=false -Duser.timezone=Asia/Shanghai"
-            - name: JENKINS_OPTS
-              value: "--prefix=/"
+              value: "-Xms192m -Xmx512m -Djenkins.install.runSetupWizard=false -Duser.timezone=Asia/Shanghai"
+            - name: KUBECONFIG
+              value: /var/jenkins_home/kubeconfig
+            - name: DOCKER_HOST
+              value: unix:///var/run/docker.sock
           ports:
             - name: http
               containerPort: 8080
-            - name: agent
-              containerPort: 50000
           resources:
             requests:
               cpu: 200m
-              memory: 384Mi
+              memory: 320Mi
             limits:
               cpu: "1"
-              memory: 900Mi
+              memory: 768Mi
           readinessProbe:
             httpGet:
               path: /login
@@ -59,17 +68,37 @@ spec:
             httpGet:
               path: /login
               port: http
-            initialDelaySeconds: 90
+            initialDelaySeconds: 120
             periodSeconds: 20
             failureThreshold: 6
           volumeMounts:
             - name: home
               mountPath: /var/jenkins_home
+            - name: docker-sock
+              mountPath: /var/run/docker.sock
+            - name: host-docker
+              mountPath: /usr/local/bin/docker
+              readOnly: true
+            - name: host-kubectl
+              mountPath: /usr/local/bin/kubectl
+              readOnly: true
       volumes:
         - name: home
           hostPath:
             path: /data/jenkins
             type: DirectoryOrCreate
+        - name: docker-sock
+          hostPath:
+            path: /var/run/docker.sock
+            type: Socket
+        - name: host-docker
+          hostPath:
+            path: /usr/bin/docker
+            type: File
+        - name: host-kubectl
+          hostPath:
+            path: /usr/bin/kubectl
+            type: File
 ---
 apiVersion: v1
 kind: Service
@@ -85,6 +114,3 @@ spec:
       port: 8080
       targetPort: http
       nodePort: 30808
-    - name: agent
-      port: 50000
-      targetPort: agent

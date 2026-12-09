@@ -1,0 +1,41 @@
+<?xml version='1.1' encoding='UTF-8'?>
+<project>
+  <description>供应商系统 API：源码 → 镜像 → 推送仓库 → 滚动更新。构建号即镜像 tag，可回溯。</description>
+  <keepDependencies>false</keepDependencies>
+  <properties/>
+  <scm class="hudson.scm.NullSCM"/>
+  <canRoam>true</canRoam>
+  <disabled>false</disabled>
+  <blockBuildWhenDownstreamBuilding>false</blockBuildWhenDownstreamBuilding>
+  <blockBuildWhenUpstreamBuilding>false</blockBuildWhenUpstreamBuilding>
+  <triggers/>
+  <concurrentBuild>false</concurrentBuild>
+  <builders>
+    <hudson.tasks.Shell>
+      <command>set -euo pipefail
+
+REGISTRY=192.168.66.11:5000
+IMAGE=${REGISTRY}/supplier/supplier-api
+TAG=ci-${BUILD_NUMBER}
+
+echo "==== 1/4 构建镜像 ${IMAGE}:${TAG} ===="
+cd "${WORKSPACE}"
+docker build -t "${IMAGE}:${TAG}" .
+
+echo "==== 2/4 推送镜像 ===="
+docker push "${IMAGE}:${TAG}"
+
+echo "==== 3/4 更新 Deployment ===="
+kubectl -n supplier set image deploy/supplier-api api="${IMAGE}:${TAG}"
+
+echo "==== 4/4 等待滚动完成 ===="
+kubectl -n supplier rollout status deploy/supplier-api --timeout=300s
+
+echo "==== 当前运行镜像 ===="
+kubectl -n supplier get pods -l app=supplier-api \
+  -o custom-columns='POD:.metadata.name,IMAGE:.spec.containers[0].image,READY:.status.containerStatuses[0].ready' --no-headers</command>
+    </hudson.tasks.Shell>
+  </builders>
+  <publishers/>
+  <buildWrappers/>
+</project>
