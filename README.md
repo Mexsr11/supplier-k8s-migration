@@ -87,10 +87,6 @@ deploy/
     ├── 40-secret.example.yaml   Secret 模板（真实值不入库）
     ├── 50-monitoring.yaml       Prometheus + node-exporter + Grafana + RBAC
     └── 60-jenkins.yaml          Jenkins 控制器（hostPath 持久化）
-docs/
-├── 面试题库.md                  28 题，分 6 类，含真实故障复盘
-└── 简历项目描述.md              完整版/精简版/口头版 + 实测数据清单
-```
 
 ---
 
@@ -234,12 +230,3 @@ curl -o /dev/null -w '%{http_code}\n' http://<node-ip>:30080/
 | metrics-server | 未安装 | 因此 `kubectl top` 不可用，HPA 也无法工作 |
 | HPA / NetworkPolicy / PDB | 未编写 | 需要有 metrics-server 与 CNI 策略后再加 |
 | 多 master / MySQL 主从 / NFS 高可用 | 未做 | 单点，实验环境取舍 |
-
-**简历与面试口径**：可以说「私有镜像仓库 + 监控 + Jenkins 控制器都跑起来了」，**不能说部署了 Harbor**，也不能说流水线跑通过。
-
----
-
-## 9. 相关文档
-
-- [`docs/面试题库.md`](docs/面试题库.md) —— 28 道题，分 6 类，每题附答题要点与真实故障细节
-- [`docs/简历项目描述.md`](docs/简历项目描述.md) —— 4 种篇幅的写法、实测数据清单、4 条禁区
