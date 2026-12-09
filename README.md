@@ -54,6 +54,19 @@
 
 集群：Kubernetes **v1.30.14**，1 control-plane + 2 worker，Calico **3.28.2**，Pod CIDR `10.244.0.0/16`。
 
+### 运行时组件与入口
+
+| 组件 | 部署方式 | 入口 | 说明 |
+|---|---|---|---|
+| 应用（API + Web） | K8s Deployment ×2 ×2 | `http://<node>:30080` | 镜像从私有仓库拉取 |
+| Prometheus | K8s Deployment | `http://<node>:30090` | 6 个抓取目标全部 up |
+| Grafana | K8s Deployment | `http://<node>:30300` | 已预置 Prometheus 数据源 |
+| Jenkins | K8s Deployment | `http://<node>:30808` | 控制器，未装插件 |
+| 私有镜像仓库 | master 上的容器（非 K8s） | `https://192.168.66.11:5000` | TLS + Basic Auth |
+| 集群外 MySQL | 集群外，Service+Endpoints 接入 | `mysql-external:3306` | 数据不迁 |
+
+> 全部为 NodePort 暴露（实验环境无 Ingress Controller）。生产应改为 Ingress + 域名 + TLS。
+
 ---
 
 ## 3. 目录结构
@@ -63,13 +76,17 @@ deploy/
 ├── docker/
 │   ├── api/   Dockerfile(多阶段) · settings-docker.xml(Maven 镜像) · .dockerignore
 │   └── web/   Dockerfile(多阶段) · nginx-k8s.conf(生产) · nginx-stage2-test.conf(联调)
+├── registry/
+│   └── setup-registry.sh      私有仓库：自签 CA + htpasswd + registry:2（幂等，可重跑）
 └── k8s/
     ├── 00-namespace.yaml
     ├── 10-mysql-external.yaml   Service + Endpoints 接入集群外数据库
     ├── 15-storage.yaml          NFS 静态 PV + RWX PVC
     ├── 20-api.yaml              Deployment + Service（探针/资源/安全上下文）
     ├── 30-web.yaml              Deployment + NodePort Service
-    └── 40-secret.example.yaml   Secret 模板（真实值不入库）
+    ├── 40-secret.example.yaml   Secret 模板（真实值不入库）
+    ├── 50-monitoring.yaml       Prometheus + node-exporter + Grafana + RBAC
+    └── 60-jenkins.yaml          Jenkins 控制器（hostPath 持久化）
 docs/
 ├── 面试题库.md                  28 题，分 6 类，含真实故障复盘
 └── 简历项目描述.md              完整版/精简版/口头版 + 实测数据清单
@@ -121,6 +138,9 @@ Pod 里写 `mysql-external:3306`，由 Service+Endpoints 解析到 `192.168.66.1
 | 业务查询 | 183 ms（优化后，优化前约 12 s） |
 | 附件 | 两台节点的 Pod 均能读取同一 NFS 文件 |
 | 数据 | MySQL 8.0，28 张表，供应商 31 条 |
+| 集群 Pod 总数 | 22 个（kube-system 13 + supplier 4 + monitoring 4 + devops 1） |
+| 镜像仓库 | registry:2，TLS + htpasswd，推送/拉取均验证 |
+| 监控抓取 | 6 个 target 全部 up |
 
 > 均为功能验证的单次采样，**未做压测**，不代表并发能力。
 
@@ -203,16 +223,19 @@ curl -o /dev/null -w '%{http_code}\n' http://<node-ip>:30080/
 
 ---
 
-## 8. 未完成 / 后续规划
+## 8. 组件的实际落地情况
 
 | 项 | 状态 | 说明 |
 |---|---|---|
-| Harbor 私有仓库 | 未部署 | 环境无第四台机器；当前镜像用 `docker save/load` 分发 |
-| Jenkins 流水线 | 未部署 | 宿主内存不足，设计与 Jenkinsfile 已成型 |
-| Prometheus + Grafana | 未部署 | 后端已引入 `micrometer-registry-prometheus`，`/actuator/prometheus` 实测返回 200 |
-| HPA | 未部署 | 缺 metrics-server |
-| NetworkPolicy | 未部署 | 需确认 CNI 支持（Calico 支持） |
-| 单 master / 单 MySQL / 单 NFS | 单点 | 实验环境取舍，生产需多 master + 托管数据库 + 对象存储 |
+| 私有镜像仓库 | **已运行**（registry:2） | TLS + Basic Auth + 删除开关；K8s 用 `imagePullSecret` 拉取，`imagePullPolicy: Always` 验证过确实走仓库 |
+| Harbor | **未部署** | 安装包托管在 GitHub，本网络到 GitHub 仅 2–3 KB/s，600MB 拉不下来。功能等价物由 registry:2 承担，但**没有 UI、漏洞扫描、项目隔离与复制策略** |
+| Prometheus + Grafana | **已运行** | 6 个 target 全部 up：3 个 kubelet cAdvisor + 2 个 node-exporter + 自身 |
+| Jenkins | **已运行（仅控制器）** | 未安装插件、未配置 Kubernetes agent、未跑过流水线 |
+| metrics-server | 未安装 | 因此 `kubectl top` 不可用，HPA 也无法工作 |
+| HPA / NetworkPolicy / PDB | 未编写 | 需要有 metrics-server 与 CNI 策略后再加 |
+| 多 master / MySQL 主从 / NFS 高可用 | 未做 | 单点，实验环境取舍 |
+
+**简历与面试口径**：可以说「私有镜像仓库 + 监控 + Jenkins 控制器都跑起来了」，**不能说部署了 Harbor**，也不能说流水线跑通过。
 
 ---
 
