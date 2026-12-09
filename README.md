@@ -78,15 +78,24 @@ deploy/
 │   └── web/   Dockerfile(多阶段) · nginx-k8s.conf(生产) · nginx-stage2-test.conf(联调)
 ├── registry/
 │   └── setup-registry.sh      私有仓库：自签 CA + htpasswd + registry:2（幂等，可重跑）
-└── k8s/
-    ├── 00-namespace.yaml
-    ├── 10-mysql-external.yaml   Service + Endpoints 接入集群外数据库
-    ├── 15-storage.yaml          NFS 静态 PV + RWX PVC
-    ├── 20-api.yaml              Deployment + Service（探针/资源/安全上下文）
-    ├── 30-web.yaml              Deployment + NodePort Service
-    ├── 40-secret.example.yaml   Secret 模板（真实值不入库）
-    ├── 50-monitoring.yaml       Prometheus + node-exporter + Grafana + RBAC
-    └── 60-jenkins.yaml          Jenkins 控制器（hostPath 持久化）
+├── k8s/
+│   ├── 00-namespace.yaml
+│   ├── 10-mysql-external.yaml              Service + Endpoints 接入集群外数据库
+│   ├── 15-storage.yaml                     NFS 静态 PV + RWX PVC
+│   ├── 20-api.yaml                         Deployment + Service（探针/资源/安全上下文）
+│   ├── 30-web.yaml                         Deployment + NodePort Service
+│   ├── 40-secret.example.yaml              Secret 模板（真实值不入库）
+│   ├── 50-monitoring.yaml                  Prometheus + node-exporter + Grafana + RBAC
+│   ├── 55-grafana-dashboards.yaml          集群总览看板（7 面板）
+│   ├── 56-grafana-business-dashboard.yaml  业务看板（11 面板：QPS/P95/JVM/GC/连接池）
+│   ├── 60-jenkins.yaml                     Jenkins（挂 docker.sock + kubectl）
+│   ├── 70-metrics-server.yaml              metrics-server（含 APIService）
+│   ├── 80-hpa.yaml                         HPA：min 2 / max 3，CPU 70%
+│   ├── 90-governance.yaml                  Quota + LimitRange + PDB + NetworkPolicy
+│   └── 91-alerting.yaml                    Alertmanager + 7 条告警规则
+└── jenkins/
+    └── supplier-api-cd.xml                 流水线任务定义（构建 → 推送 → 滚动更新）
+```
 
 ---
 
