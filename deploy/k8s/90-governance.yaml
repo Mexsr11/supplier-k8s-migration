@@ -1,0 +1,130 @@
+# 命名空间治理：资源配额、默认限额、干扰预算、网络策略
+# 目的：解决"HPA 一扩容就把节点压垮"的根因——之前没有任何总量约束
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: supplier-quota
+  namespace: supplier
+spec:
+  hard:
+    # 业务命名空间的最大占用，倒推依据：两个 worker 各约 1.1GB 可分配
+    requests.cpu: "2"
+    requests.memory: 2Gi
+    limits.cpu: "4"
+    limits.memory: 4Gi
+    pods: "8"
+    services: "4"
+    persistentvolumeclaims: "2"
+---
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: supplier-limits
+  namespace: supplier
+spec:
+  limits:
+    - type: Container
+      # 未显式声明资源的容器，自动获得以下默认值
+      default:
+        cpu: 500m
+        memory: 512Mi
+      defaultRequest:
+        cpu: 100m
+        memory: 128Mi
+      max:
+        cpu: "1"
+        memory: 512Mi
+      min:
+        cpu: 50m
+        memory: 64Mi
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: supplier-api-pdb
+  namespace: supplier
+spec:
+  # 主动驱逐（节点维护、排水）时至少保留 1 个可用副本
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: supplier-api
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: supplier-web-pdb
+  namespace: supplier
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: supplier-web
+---
+# 网络策略：默认拒绝入向，只放行三条必要通路
+# 注意 ipBlock 192.168.66.0/24 是必须的——kubelet 的探针请求来自节点 IP，
+# 不是 Pod IP；只写 namespaceSelector 会因为探针被拒而让 Pod 一直 NotReady。
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: supplier-api-ingress
+  namespace: supplier
+spec:
+  podSelector:
+    matchLabels:
+      app: supplier-api
+  policyTypes: [Ingress]
+  ingress:
+    # 1. 同一命名空间内的 Web Pod 反代过来
+    - from:
+        - podSelector:
+            matchLabels:
+              app: supplier-web
+      ports:
+        - protocol: TCP
+          port: 8081
+    # 2. 监控命名空间抓取 /actuator/prometheus
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+      ports:
+        - protocol: TCP
+          port: 8081
+    # 3. 节点网段：kubelet 探针 + 调试直连
+    - from:
+        - ipBlock:
+            cidr: 192.168.66.0/24
+      ports:
+        - protocol: TCP
+          port: 8081
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: supplier-web-ingress
+  namespace: supplier
+spec:
+  podSelector:
+    matchLabels:
+      app: supplier-web
+  policyTypes: [Ingress]
+  ingress:
+    # NodePort 流量经 kube-proxy 转发后源地址会被 SNAT。
+    # 实测：本集群节点是双网卡（192.168.66.x 与 192.168.132.x），
+    # 跨节点转发的源地址落在 192.168.132.0/24，只写 192.168.66.0/24 会 000 不通。
+    # 由于 Web 本身就是 30080 对外暴露，这里直接放开入向。
+    - from:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+      ports:
+        - protocol: TCP
+          port: 8080
+    # Prometheus 也可以直接抓 Web（当前未配，预留）
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+      ports:
+        - protocol: TCP
+          port: 8080

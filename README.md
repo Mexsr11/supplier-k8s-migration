@@ -15,7 +15,7 @@
 | MySQL | **留在集群外** | 单实例放进 StatefulSet 并不会获得高可用，反而拉长故障域；用 Service+Endpoints 暴露为集群内域名 |
 | 附件目录 | **NFS RWX PV** | hostPath 跨节点不可见，实测出现「一台能下载、另一台 404」 |
 | Nginx | **职责拆分** | Ingress（或 NodePort）管入口，容器内 Nginx 只管静态与 `/files/` |
-| Harbor / Jenkins / Prometheus | **未部署** | 实验环境资源不足（宿主仅 16GB，三节点已占 8GB），设计方案见 `docs/` |
+| Harbor / Jenkins / Prometheus / Alertmanager | **均已部署** | Harbor 2.15.5（node02，TLS + 项目隔离，admin 可登录）；Jenkins（master，Freestyle 任务 `supplier-api-cd` 构建→推镜像→滚动更新已跑通）；Prometheus + Grafana + Alertmanager（`monitoring` 命名空间，8 个抓取目标含业务指标） |
 
 **没有原样搬进集群的组件是 0 个** —— 应用层都做了配置外置与健康端点改造，数据层全部保留原状。
 
@@ -224,7 +224,7 @@ curl -o /dev/null -w '%{http_code}\n' http://<node-ip>:30080/
 | 项 | 状态 | 说明 |
 |---|---|---|
 | 私有镜像仓库 | **两套并存且均可用** | registry:2（192.168.66.11:5000，TLS+htpasswd，Jenkins 推送目标）；Harbor 2.15.5（192.168.66.13:443，node02）。Harbor 曾因 `harbor.yml` 数据库密码与 PG 初始化密码不一致导致 core 重启循环、token 全部 401，最终**重建数据库**修复（旧库备份在 `/data/harbor/database.bak-20261209_181402`，镜像层保留） |
-| Harbor | **未部署** | 安装包托管在 GitHub，本网络到 GitHub 仅 2–3 KB/s，600MB 拉不下来。功能等价物由 registry:2 承担，但**没有 UI、漏洞扫描、项目隔离与复制策略** |
+| Harbor | **已部署可用** | Harbor 2.15.5 跑在 node02（`https://192.168.66.13`，TLS + 项目 `supplier`）。安装包从清华 github-release 镜像获取（GitHub 直连仅 2–3 KB/s）。曾因 `harbor.yml` 数据库密码与 PostgreSQL 初始化密码不一致导致 core 重启循环、token 全部 401，最终重建数据库修复 |
 | Prometheus + Grafana | **已运行** | 6 个 target 全部 up：3 个 kubelet cAdvisor + 2 个 node-exporter + 自身 |
 | Jenkins | **已运行并跑通流水线** | Freestyle 任务 `supplier-api-cd`：构建 → 推 registry:2 → `kubectl set image` → 等滚动；已连续构建 #3/#4 成功。容器挂载宿主 docker.sock 与 kubectl，未用 agent Pod（省内存） |
 | metrics-server | 未安装 | 因此 `kubectl top` 不可用，HPA 也无法工作 |
